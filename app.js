@@ -61,6 +61,51 @@
   const printArea           = document.getElementById('printArea');
 
   /* =====================
+     FECHA DEL ULTIMO COMMIT (GitHub)
+  ===================== */
+  // Si la app esta en GitHub Pages (usuario.github.io/repo) se detecta sola.
+  // Si no, completa estos dos valores a mano:
+  var GH_OWNER = '';   // ej: 'mi-usuario'
+  var GH_REPO  = '';   // ej: 'stock-ventas'
+
+  function detectRepo() {
+    var owner = GH_OWNER, repo = GH_REPO;
+    var host  = location.hostname;
+    if ((!owner || !repo) && /\.github\.io$/i.test(host)) {
+      owner = owner || host.split('.')[0];
+      var seg = location.pathname.split('/').filter(Boolean)[0];
+      if (!repo) repo = (seg && seg.indexOf('.') === -1) ? seg : (owner + '.github.io');
+    }
+    return (owner && repo) ? { owner: owner, repo: repo } : null;
+  }
+
+  function fmtFecha(d) {
+    return d.toLocaleString('es-AR', { dateStyle:'short', timeStyle:'short' });
+  }
+
+  function loadLastUpdate(dataResponse) {
+    // Plan B: fecha en que el servidor publico data.json (no cambia con F5)
+    function fallback() {
+      var lm = dataResponse && dataResponse.headers.get('Last-Modified');
+      lastUpdate.textContent = 'Última actualización: ' + (lm ? fmtFecha(new Date(lm)) : '—');
+    }
+
+    var gh = detectRepo();
+    if (!gh) { fallback(); return; }
+
+    fetch('https://api.github.com/repos/' + gh.owner + '/' + gh.repo + '/commits?per_page=1',
+          { cache: 'no-store' })
+      .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(commits) {
+        var c = commits[0] && commits[0].commit;
+        if (!c || !c.committer) throw new Error('sin commits');
+        lastUpdate.textContent = 'Última actualización: ' + fmtFecha(new Date(c.committer.date));
+        lastUpdate.title = 'Commit: ' + c.message;   // al pasar el mouse muestra el mensaje
+      })
+      .catch(fallback);
+  }
+
+  /* =====================
      INIT - carga el JSON
   ===================== */
   function init() {
@@ -69,6 +114,7 @@
     fetch('data.json')
       .then(function(r) {
         if (!r.ok) throw new Error('No se pudo cargar data.json (status ' + r.status + ')');
+        loadLastUpdate(r);
         return r.json();
       })
       .then(function(data) {
@@ -79,8 +125,6 @@
         filtered  = PRODUCTOS.slice();
         sortCol = 'total_stock';
         sortDir = 'desc';
-        lastUpdate.textContent = 'Ultima actualizacion: ' +
-          new Date().toLocaleString('es-AR', { dateStyle:'short', timeStyle:'short' });
         populateFamilias();
         restoreFromStorage();
         applySort();
